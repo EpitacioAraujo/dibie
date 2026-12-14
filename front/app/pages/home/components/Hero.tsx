@@ -1,75 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { animate, cubicBezier } from "animejs";
 import { useUI } from "../../../stores/ui";
 import { useHero, type HeroApiItem, type HeroLane } from "../../../hooks/useHero";
 import { prefersReducedMotion } from "../../../lib/motion";
+import { SLIDES, TILES, type Slide, type Tile } from "../../../lib/heroDefaults";
 import "./hero.css";
 
 const milo = cubicBezier(0.44, 0, 0.56, 1);
 const INTRO_SEEN = "dibie-intro-seen";
 const ZOOM_MS = 1200;
-
-/* Os arrays abaixo são o fallback: valem no primeiro paint (o site é pré-renderizado)
-   e sempre que a API de hero não responder. O admin sobrescreve pelo /api/hero. */
-const TILES = {
-  top: [
-    { src: "/img/tile-01.webp", delay: 1.1 },
-    { src: "/img/tile-02.webp", delay: 0.5 },
-    { src: "/img/tile-03.webp", delay: 1.35 },
-    { src: "/img/tile-04.webp", delay: 0.8 },
-    { src: "/img/tile-09.webp", delay: 1.6 },
-  ],
-  midLeft: [
-    { src: "/img/tile-07.webp", delay: 1.3 },
-    { src: "/img/tile-05.webp", delay: 0.65 },
-  ],
-  midRight: [
-    { src: "/img/tile-06.webp", delay: 1.25 },
-    { src: "/img/tile-01.webp", delay: 0.9 },
-  ],
-  bottom: [
-    { src: "/img/tile-07.webp", delay: 0.75 },
-    { src: "/img/tile-08.webp", delay: 1.45 },
-    { src: "/img/tile-10.webp", delay: 0.6 },
-    { src: "/img/tile-02.webp", delay: 1.15 },
-    { src: "/img/tile-05.webp", delay: 0.85 },
-  ],
-};
-
-/* `mobile`: versão vertical do mesmo cenário — a hero no celular é retrato e o
-   recorte da imagem larga cortava as canecas. Só o fallback tem: o que vem do
-   admin é uma imagem só. */
-type Slide = {
-  src: string;
-  mobile?: string;
-  alt: string;
-  title: string;
-  sub: string;
-};
-
-const SLIDES: Slide[] = [
-  {
-    src: "/img/slide-01.webp",
-    mobile: "/img/slide-01-mobile.jpg",
-    alt: "Canecas personalizadas com a logo de uma empresa",
-    title: "Sua marca em cada mesa",
-    sub: "Brindes corporativos sob encomenda",
-  },
-  {
-    src: "/img/slide-02.webp",
-    mobile: "/img/slide-02-mobile.jpg",
-    alt: "Caneca sendo personalizada com a arte do cliente",
-    title: "Feito com você.\nFeito para você.",
-    sub: "Do rascunho à peça pronta",
-  },
-  {
-    src: "/img/slide-03.webp",
-    mobile: "/img/slide-03-mobile.jpg",
-    alt: "Canecas dibiê com artes diferentes",
-    title: "Uma arte para\ncada gosto",
-    sub: "Escolha uma das nossas ou crie a sua",
-  },
-];
 
 const DRIFT = {
   top: { from: 4, to: -7, dur: 6000 },
@@ -77,7 +17,6 @@ const DRIFT = {
   bottom: { from: 5, to: -6.5, dur: 7500 },
 };
 
-type Tile = { src: string; delay: number };
 
 /** Junta o conteúdo vindo da API com o fallback local, faixa por faixa. */
 function useHeroContent() {
@@ -137,17 +76,16 @@ export function Hero() {
   const [current, setCurrent] = useState(0);
   const [ready, setReady] = useState(false);
 
-  // posição/tamanho final do frame (preenche a .hero, menos padding).
-  // No celular o slide fica com 70% da altura, centralizado.
+  // posição/tamanho final do frame: preenche a .hero, menos o padding dela.
   function finalFrame(h: DOMRect) {
     const mobile = window.innerWidth < 768;
-    const pad = mobile ? 24 : 48;
-    const height = mobile ? h.height * 0.7 : h.height - 24;
+    const pad = mobile ? 16 : 48;
+    const top = mobile ? 8 : 16;
     return {
       left: pad,
-      top: mobile ? (h.height - height) / 2 : 0,
+      top,
       width: h.width - pad * 2,
-      height,
+      height: h.height - top - (mobile ? 16 : 24),
     };
   }
 
@@ -323,15 +261,19 @@ export function Hero() {
     };
   }, [setIntroPhase, booted]);
 
-  // carrossel: só roda quando a hero está pronta
+  // carrossel: só roda quando a hero está pronta. Depende de `current` pra
+  // que setas e pontos reiniciem a contagem.
   useEffect(() => {
     if (!ready) return;
-    const id = window.setInterval(
+    const id = window.setTimeout(
       () => setCurrent((c) => (c + 1) % slides.length),
       5000
     );
-    return () => window.clearInterval(id);
-  }, [ready]);
+    return () => window.clearTimeout(id);
+  }, [ready, current, slides.length]);
+
+  const go = (step: number) =>
+    setCurrent((c) => (c + step + slides.length) % slides.length);
 
   const on = introPhase === "ready";
 
@@ -396,22 +338,36 @@ export function Hero() {
                   <div
                     key={i}
                     className={`caption${i === current ? " active" : ""}`}
+                    aria-hidden={i !== current}
                   >
-                    <p className="text-h2">{sl.title}</p>
-                    <p className="text-body">{sl.sub}</p>
+                    <p className="hero-title">{sl.title}</p>
+                    <p className="hero-sub">{sl.sub}</p>
                   </div>
                 ))}
               </div>
+              <Link to="/produtos" className="hero-cta">
+                Ver modelos
+              </Link>
+            </div>
+            <div className={`hero-nav${on ? " on" : ""}`}>
+              <button type="button" className="hero-arrow" aria-label="Slide anterior" onClick={() => go(-1)}>
+                ←
+              </button>
               <div className="hero-dots">
                 {slides.map((_, i) => (
                   <button
                     key={i}
+                    type="button"
                     className={`dot${i === current ? " active" : ""}`}
-                    aria-label={`Slide ${i + 1}`}
+                    aria-label={`Ir para o slide ${i + 1}`}
+                    aria-current={i === current}
                     onClick={() => setCurrent(i)}
                   />
                 ))}
               </div>
+              <button type="button" className="hero-arrow" aria-label="Próximo slide" onClick={() => go(1)}>
+                →
+              </button>
             </div>
           </div>
         </div>

@@ -1,10 +1,13 @@
-# Imagem self-contained da API: PHP 8.3 CLI + extensões Laravel/Postgres + vendor embutido.
-FROM php:8.3-cli
+# Imagem self-contained da API: FrankenPHP (Caddy + PHP 8.3) + extensões Laravel/Postgres + vendor embutido.
+# Modo clássico (sem Octane): cada request num thread próprio, ao contrário do
+# `artisan serve`, em que uma chamada lenta (Replicate, Auth0) travava a API toda.
+FROM dunglas/frankenphp:1-php8.3
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      libpq-dev libonig-dev libzip-dev unzip \
-    && docker-php-ext-install pdo_pgsql mbstring zip bcmath \
-    && rm -rf /var/lib/apt/lists/*
+RUN install-php-extensions pdo_pgsql zip bcmath
+
+# HTTP puro na 8000: o TLS fica no Cloudflare. Sem isto o Caddy tentaria emitir certificado.
+ENV SERVER_NAME=:8000 \
+    SERVER_ROOT=/var/www/public
 
 # O default do PHP (2M) derruba upload de foto antes da validação do Laravel: o
 # arquivo some e a request volta 422 "imagem obrigatória". post_max_size também
@@ -20,4 +23,4 @@ COPY . .
 RUN composer install --no-dev --optimize-autoloader --no-interaction --ignore-platform-reqs
 RUN php artisan storage:link
 
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+# CMD vem da imagem base: `frankenphp run` com o Caddyfile padrão (lê SERVER_NAME/SERVER_ROOT)

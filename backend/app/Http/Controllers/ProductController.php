@@ -23,9 +23,14 @@ class ProductController extends Controller
                     ->orWhereRaw('LOWER(slug) LIKE ?', [$term])
             ))
             ->when($request->boolean('featured'), fn ($q) => $q->where('featured', true))
-            // destaques primeiro, na ordem definida no admin; o resto por id
-            ->orderByDesc('featured')->orderBy('position')->orderBy('id')
-            ->paginate(min((int) $request->input('per_page', self::PER_PAGE), 48));
+            ->when(
+                in_array($request->input('sort'), ['menor', 'maior'], true),
+                fn ($q) => $q->orderBy('price_cents', $request->input('sort') === 'menor' ? 'asc' : 'desc'),
+                // novidades (padrão): destaques primeiro, na ordem definida no admin
+                fn ($q) => $q->orderByDesc('featured')->orderBy('position'),
+            )
+            ->orderBy('id')
+            ->paginate(max(1, min((int) $request->input('per_page', self::PER_PAGE), 48)));
     }
 
     /** Categorias em uso, para o filtro do catálogo. */

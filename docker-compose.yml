@@ -21,6 +21,33 @@ services:
       timeout: 3s
       retries: 10
 
+  # pg_dump ao subir e a cada 24h em ./backups, guarda 14 dias.
+  # Restaurar: docker compose exec -T backup pg_restore --clean --if-exists -d dibie < backups/dibie-AAAA-MM-DD.dump
+  # ponytail: cópia fica no mesmo disco do banco; mandar ./backups para fora (rclone/S3) se a VPS morrer leva junto
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-dibie}
+      PGUSER: ${POSTGRES_USER:-dibie}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dibie_secret}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while :; do
+          f=/backups/dibie-$$(date +%F).dump
+          pg_dump -Fc -f $$f.tmp && mv $$f.tmp $$f && echo "backup ok: $$f" || echo "backup FALHOU"
+          find /backups -name 'dibie-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+
   backend:
     build:
       context: ${CODE_DIR:-.}/backend
@@ -34,8 +61,10 @@ services:
     working_dir: /var/www
     volumes:
       - ./storage:/var/www/storage/app/public
+    # só no loopback: o Docker fura o ufw, e em 0.0.0.0 a API ficaria aberta no IP
+    # da VPS, sem Cloudflare e com X-Forwarded-For forjável. O cloudflared usa a rede interna.
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
 
   front:
     # config do bundle vem do front/.env (build-time), não daqui
@@ -45,7 +74,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "${WEB_PORT:-3000}:80"
+      - "127.0.0.1:${WEB_PORT:-3000}:80"
 
   # Só sobe em prod (COMPOSE_PROFILES=prod). Token em cloudflared.env.
   cloudflared:

@@ -1,47 +1,18 @@
 import { useUI } from "../../stores/ui";
-import { useCart, cartTotal, type CartItem } from "../../stores/cart";
+import { useNavigate } from "react-router";
+import { useCart, cartTotal } from "../../stores/cart";
 import { formatCents } from "../../lib/money";
-import { WHATSAPP } from "../../lib/config";
-import { useCreateOrder } from "../../hooks/useOrders";
 import { Overlay } from "./ui/Overlay";
 import { QtyStepper } from "./ui/QtyStepper";
 import { CloseIcon } from "./ui/icons";
 
-async function checkout(items: CartItem[], createOrder: (p: {
-  items: { slug: string; qty: number }[];
-}) => Promise<string>) {
-  if (!items.length) return;
-  const total = cartTotal(items);
-
-  // persiste o pedido no backend e usa o código gerado no servidor;
-  // se a API falhar, gera um código local para não travar a venda.
-  let code: string;
-  try {
-    code = await createOrder({
-      items: items.map((i) => ({ slug: i.slug, qty: i.qty })),
-    });
-  } catch {
-    code = "DB-" + Math.random().toString(36).slice(2, 7).toUpperCase();
-  }
-
-  const lines = items.map(
-    (i) => `${i.qty}x ${i.name} — ${formatCents(i.priceCents * i.qty)}`
-  );
-  const msg =
-    "Oi, dibiê! Quero fechar um pedido 🧡\n" +
-    `Código do carrinho: ${code}\n\n` +
-    lines.join("\n") +
-    `\n\nTotal: ${formatCents(total)}`;
-  window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`);
-}
-
 export function CartDrawer() {
+  const navigate = useNavigate();
   const open = useUI((s) => s.drawerOpen);
   const closeDrawer = useUI((s) => s.closeDrawer);
   const items = useCart((s) => s.items);
   const inc = useCart((s) => s.inc);
   const dec = useCart((s) => s.dec);
-  const { mutateAsync: createOrder } = useCreateOrder();
 
   return (
     <>
@@ -95,10 +66,14 @@ export function CartDrawer() {
           </div>
           <button
             type="button"
-            onClick={() => checkout(items, createOrder)}
-            className="cursor-pointer rounded-full bg-ink px-4 py-3 text-body text-white transition-opacity hover:opacity-85"
+            disabled={items.length === 0}
+            onClick={() => {
+              closeDrawer();
+              navigate("/checkout"); // sem login, o checkout manda para /entrar e volta
+            }}
+            className="cursor-pointer rounded-full bg-violet px-4 py-3 text-body text-white transition-opacity hover:opacity-85 disabled:cursor-default disabled:opacity-50"
           >
-            Finalizar pelo WhatsApp
+            Finalizar compra
           </button>
         </div>
       </aside>

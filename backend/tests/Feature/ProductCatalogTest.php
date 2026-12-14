@@ -88,4 +88,22 @@ class ProductCatalogTest extends TestCase
             $this->getJson('/api/categories')->assertOk()->json()
         );
     }
+
+    public function test_ordena_por_preco(): void
+    {
+        $this->product(['name' => 'Média', 'price_cents' => 2000]);
+        $this->product(['name' => 'Barata', 'price_cents' => 1000]);
+        $this->product(['name' => 'Cara', 'price_cents' => 3000]);
+
+        $menor = $this->getJson('/api/products?sort=menor')->assertOk()->json('data');
+        $maior = $this->getJson('/api/products?sort=maior')->assertOk()->json('data');
+
+        $this->assertSame(['Barata', 'Média', 'Cara'], array_column($menor, 'name'));
+        $this->assertSame(['Cara', 'Média', 'Barata'], array_column($maior, 'name'));
+    }
+
+    public function test_per_page_negativo_nao_quebra(): void
+    {
+        $this->getJson('/api/products?per_page=-5')->assertOk();
+    }
 }

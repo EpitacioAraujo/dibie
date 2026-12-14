@@ -8,8 +8,11 @@ use Illuminate\Support\Facades\Storage;
 
 class HeroItem extends Model
 {
-    /** Faixas aceitas: o carrossel e as quatro fileiras do mosaico da hero. */
-    public const LANES = ['slide', 'top', 'midLeft', 'midRight', 'bottom'];
+    /** Faixas aceitas: o carrossel, as quatro fileiras do mosaico da hero e o antes/depois. */
+    public const LANES = ['slide', 'top', 'midLeft', 'midRight', 'bottom', 'before', 'after'];
+
+    /** Faixas de uma imagem só: subir outra substitui a atual. */
+    public const SINGLE = ['before', 'after'];
 
     protected $fillable = ['lane', 'position', 'path', 'title', 'sub', 'alt'];
 

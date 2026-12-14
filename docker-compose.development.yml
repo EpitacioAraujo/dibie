@@ -1,8 +1,26 @@
 # Override de DEV: monta o código-fonte pra edição ao vivo.
-# Uso: docker compose -f docker-compose.yml -f docker-compose.development.yml up
+# Uso: docker compose -f docker-compose.yml -f docker-compose.development.yml up -d
 # Prod NÃO usa este arquivo (deploy.sh passa -f explícito) e roda a imagem self-contained.
-# Dev: rode `composer install` local uma vez (o mount cobre o vendor da imagem).
+# Usa o vendor/ e o node_modules/ do host: rode `composer install` e `pnpm install` local antes.
 services:
   backend:
     volumes:
       - ./backend:/var/www
+    # php -S com o roteador do Laravel em vez de `artisan serve`: o serve só repassa
+    # ao processo filho uma lista fixa de variáveis, e o filho leria o backend/.env
+    # local (DB_HOST=pgsql) em vez do backend.env do compose (DB_HOST=db).
+    working_dir: /var/www/public
+    command: ["php", "-S", "0.0.0.0:8000", "../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php"]
+    environment:
+      PHP_CLI_SERVER_WORKERS: 4
+
+  front:
+    # Vite dev com HMR no lugar do nginx com o build estático.
+    build: !reset null
+    # debian (glibc), não alpine: os binários nativos do node_modules do host
+    # (tailwind oxide, lightningcss) são linux-x64-gnu
+    image: node:24-slim
+    working_dir: /app
+    volumes:
+      - ./front:/app
+    command: ["node_modules/.bin/react-router", "dev", "--host", "0.0.0.0", "--port", "80"]

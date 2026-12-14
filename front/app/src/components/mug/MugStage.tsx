@@ -45,6 +45,13 @@ export type MugSettings = {
   zoom: number;
 };
 
+/** Estampa na tela: metade do WRAP_W. O print (capture) pinta em WRAP_W numa
+    textura própria — só ele precisa do detalhe máximo. */
+const VIEW_WRAP_W = WRAP_W / 2;
+
+/** Teto de densidade de pixel: acima de 1,5 o custo cresce e a caneca não muda. */
+const maxDpr = () => Math.min(window.devicePixelRatio, 1.5);
+
 /** Limites do zoom, em %. O backend valida a mesma faixa. */
 export const ZOOM = { min: 50, max: 300 };
 
@@ -52,8 +59,6 @@ export type MugStageHandle = {
   /** Renderiza e devolve o frame atual como data URI PNG quadrado. */
   capture: (size?: number) => string;
 };
-
-
 
 
 // Mockup gravado antes dos eixos x/y/zoom não traz esses campos, e NaN na
@@ -96,10 +101,12 @@ function paintWrap(canvas: HTMLCanvasElement, art: HTMLImageElement | null, s: M
   }
 
   // Cantos chapados por último: a arte nunca pode invadi-los (ver HANDLE_UV).
+  // PATCH é medido em WRAP_W; aqui escala com a largura real deste canvas.
+  const patch = Math.round((PATCH * wrapW) / WRAP_W);
   ctx.fillStyle = s.handleColor;
-  ctx.fillRect(0, wrapH - PATCH, PATCH, PATCH);
+  ctx.fillRect(0, wrapH - patch, patch, patch);
   ctx.fillStyle = s.mugColor;
-  ctx.fillRect(wrapW - PATCH, wrapH - PATCH, PATCH, PATCH);
+  ctx.fillRect(wrapW - patch, wrapH - patch, patch, patch);
 }
 
 export function MugStage({
@@ -141,6 +148,10 @@ export function MugStage({
     spin: THREE.Object3D | null;
     /** Medidas do .glb como veio, em cm — base para escalar às do usuário. */
     nominal: { circumference: number; height: number };
+    /** Materiais que recebem a estampa — o capture troca o map deles. */
+    materials: THREE.MeshStandardMaterial[];
+    /** Pede um frame. A cena só renderiza quando algo muda (ou no giro contínuo). */
+    invalidate: () => void;
   } | null>(null);
   const artRef = useRef<HTMLImageElement | null>(null);
   const settingsRef = useRef(settings);
@@ -152,15 +163,20 @@ export function MugStage({
   /** Ângulo do giro contínuo, em radianos. null = sem giro (usa o settings). */
   const spinYRef = useRef<number | null>(null);
 
-  /** Redesenha a estampa e reajusta as medidas. Estável: lê tudo de refs. */
+  /** Redesenha a estampa e reenvia a textura. Caro: só quando a estampa muda. */
   const repaint = useCallback(() => {
     const s = sceneRef.current;
     if (!s) return;
-    const settings = settingsRef.current;
-
-    paintWrap(s.wrap, artRef.current, settings);
+    paintWrap(s.wrap, artRef.current, settingsRef.current);
     s.texture.needsUpdate = true;
+    s.invalidate();
+  }, []);
 
+  /** Medidas e giro da caneca. Barato: só matriz, nada de textura. */
+  const pose = useCallback(() => {
+    const s = sceneRef.current;
+    if (!s) return;
+    const settings = settingsRef.current;
     if (s.model && s.spin) {
       const radial = settings.circumference / s.nominal.circumference;
       s.model.scale.set(radial, settings.height / s.nominal.height, radial);
@@ -176,6 +192,7 @@ export function MugStage({
       s.controls.target.set(0, settings.height / 2, 0);
       s.controls.update();
     }
+    s.invalidate();
   }, []);
 
   /** Põe a câmera parada de frente, à distância que o zoom pede. */
@@ -211,7 +228,7 @@ export function MugStage({
       alpha: false,
       preserveDrawingBuffer: true, // necessário para o toDataURL do capture()
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(maxDpr());
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // O tamanho na tela é do CSS, nunca do buffer: os setSize() abaixo passam
     // updateStyle=false para o capture() poder renderizar em 2048 sem mexer no
@@ -292,9 +309,10 @@ export function MugStage({
     rim.position.set(2, 8, -14);
     scene.add(rim);
 
+    let frame = 0;
     const wrap = document.createElement("canvas");
     // Textura maior que o limite da GPU não sobe, e a caneca sairia sem estampa.
-    wrap.width = Math.min(WRAP_W, renderer.capabilities.maxTextureSize);
+    wrap.width = Math.min(VIEW_WRAP_W, renderer.capabilities.maxTextureSize);
     const texture = new THREE.CanvasTexture(wrap);
     texture.colorSpace = THREE.SRGBColorSpace;
     // A UV da emenda passa de 1 para fechar a volta: sem repetir, o clamp
@@ -314,6 +332,10 @@ export function MugStage({
       nominal: {
         circumference: MUG_DEFAULTS.circumference,
         height: MUG_DEFAULTS.height,
+      },
+      materials: [] as THREE.MeshStandardMaterial[],
+      invalidate: () => {
+        if (!frame) frame = requestAnimationFrame(tick);
       },
     };
     sceneRef.current = state;
@@ -340,10 +362,12 @@ export function MugStage({
             standard.map = texture;
             standard.roughness = Math.min(standard.roughness ?? 0.3, 0.35);
             standard.needsUpdate = true;
+            state.materials.push(standard);
           }
         });
 
         repaint();
+        pose();
         scene.add(state.spin);
       },
       undefined,
@@ -355,18 +379,27 @@ export function MugStage({
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      state.invalidate();
     };
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
 
-    let frame = 0;
     // Fase da volta atual (0 a 1). Meia volta = alça de frente.
     let phase = 0;
     let previous = performance.now();
-    const loop = () => {
-      frame = requestAnimationFrame(loop);
+    // Fora da tela o giro contínuo para: nada de GPU para quem não está vendo.
+    let visible = true;
+    const io = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible) state.invalidate();
+    });
+    io.observe(mount);
 
+    // Um frame por pedido: mudança de estado, resize, órbita/damping do
+    // OrbitControls (evento change) ou o giro contínuo, que se repete sozinho.
+    function tick() {
+      frame = 0;
       const now = performance.now();
       // Aba em segundo plano não recebe rAF: sem o teto, o primeiro frame na
       // volta pularia a meia volta inteira (e a troca de arte apareceria).
@@ -374,22 +407,26 @@ export function MugStage({
       previous = now;
 
       const turning = spinRef.current;
-      if (turning && state.spin) {
+      if (turning && state.spin && visible) {
         const before = phase;
         phase = (phase + elapsed / turning.periodMs) % 1;
         spinYRef.current = phase * Math.PI * 2;
         state.spin.rotation.y = spinYRef.current;
         if (before < 0.5 && phase >= 0.5) turning.onHandleFront?.();
+        state.invalidate();
       }
 
-      controls.update();
+      controls.update(); // com damping, dispara change e pede o próximo frame
       renderer.render(scene, camera);
-    };
-    loop();
+    }
+    controls.addEventListener("change", state.invalidate);
+    state.invalidate();
 
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      io.disconnect();
+      controls.removeEventListener("change", state.invalidate);
       if (onDown) renderer.domElement.removeEventListener("pointerdown", onDown);
       if (onMove) renderer.domElement.removeEventListener("pointermove", onMove);
       if (onUp) {
@@ -403,7 +440,7 @@ export function MugStage({
       mount.removeChild(renderer.domElement);
       sceneRef.current = null;
     };
-  }, [onError, repaint]);
+  }, [onError, repaint, pose]);
 
   // Arte: carrega a imagem uma vez e guarda para o repaint desenhar.
   useEffect(() => {
@@ -432,13 +469,31 @@ export function MugStage({
     };
   }, [settings.artUrl, repaint, onError]);
 
-  // Qualquer mudança de medida, cor ou posição só precisa redesenhar a estampa.
-  useEffect(repaint, [settings, repaint]);
+  // Estampa: só o que muda o desenho. Giro e zoom ficam de fora — antes cada
+  // pixel de arrasto redesenhava o canvas inteiro e reenviava a textura.
+  useEffect(repaint, [
+    repaint,
+    settings.mugColor,
+    settings.handleColor,
+    settings.circumference,
+    settings.height,
+    settings.artWidth,
+    settings.artHeight,
+    settings.offsetX,
+    settings.offsetY,
+    settings.rotation,
+  ]);
+
+  // Medidas e giro: só matriz.
+  useEffect(pose, [pose, settings.circumference, settings.height, settings.rotateX, settings.rotateY]);
 
   // Mudou de tamanho ou de zoom: reposiciona a câmera parada.
   useEffect(() => {
     const s = sceneRef.current;
-    if (s) placeCamera(s.camera, s.controls, settingsRef.current);
+    if (s) {
+      placeCamera(s.camera, s.controls, settingsRef.current);
+      s.invalidate();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings.height, settings.circumference, settings.zoom]);
 
@@ -448,6 +503,18 @@ export function MugStage({
     capture(size = 2048) {
       const s = sceneRef.current;
       if (!s) return "";
+      // A estampa da tela é a metade do WRAP_W; o print pinta a cheia numa
+      // textura descartável (redimensionar a da tela realocaria ela na GPU).
+      const full = document.createElement("canvas");
+      full.width = Math.min(WRAP_W, s.renderer.capabilities.maxTextureSize);
+      paintWrap(full, artRef.current, settingsRef.current);
+      // CanvasTexture nova, não clone(): o clone divide a Source (a imagem) com
+      // a da tela, e trocar a imagem dele trocaria a dela também.
+      const hi = new THREE.CanvasTexture(full);
+      hi.colorSpace = s.texture.colorSpace;
+      hi.wrapS = s.texture.wrapS;
+      hi.anisotropy = s.texture.anisotropy;
+      for (const m of s.materials) m.map = hi;
       // Renderiza quadrado em alta resolução, depois devolve ao tamanho do canvas.
       const previous = new THREE.Vector2();
       s.renderer.getSize(previous);
@@ -457,10 +524,13 @@ export function MugStage({
       s.camera.updateProjectionMatrix();
       s.renderer.render(s.scene, s.camera);
       const dataUrl = s.renderer.domElement.toDataURL("image/png");
-      s.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      for (const m of s.materials) m.map = s.texture;
+      hi.dispose();
+      s.renderer.setPixelRatio(maxDpr());
       s.renderer.setSize(previous.x, previous.y, false);
       s.camera.aspect = previous.x / previous.y;
       s.camera.updateProjectionMatrix();
+      s.invalidate();
       return dataUrl;
     },
   }));

@@ -54,6 +54,12 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Site (React). Para onde o login e o pagamento devolvem o cliente.
+    'front_url' => env('FRONT_URL', 'http://localhost:3000'),
+
+    // Primeiro admin: quem entra com este e-mail (confirmado no Auth0) vira Super Admin
+    'admin_email' => env('ADMIN_EMAIL'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

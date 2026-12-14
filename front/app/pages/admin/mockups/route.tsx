@@ -16,6 +16,15 @@ import { CurrencyInput } from "../../../src/components/ui/CurrencyInput";
 import { toast } from "../../../src/components/ui/Toast";
 import { WRAP_W } from "../../../src/components/mug/mug-geometry";
 import { ShotList, type Shot } from "./components/ShotList";
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import {
   MUG_DEFAULTS,
   MugStage,
@@ -26,10 +35,10 @@ import {
 
 // O custo por imagem varia ~30x entre os níveis. Itere no rascunho e só gere
 // em "final" a versão que vai para o catálogo.
-const QUALITIES: { value: MockupQuality; label: string }[] = [
-  { value: "low", label: "rascunho (~US$ 0,01)" },
-  { value: "medium", label: "boa (~US$ 0,04)" },
-  { value: "high", label: "final (~US$ 0,14)" },
+const QUALITIES: { value: MockupQuality; label: string; cost: string }[] = [
+  { value: "low", label: "rascunho", cost: "~US$ 0,01" },
+  { value: "medium", label: "boa", cost: "~US$ 0,04" },
+  { value: "high", label: "final", cost: "~US$ 0,14" },
 ];
 
 const PRESETS = [
@@ -130,6 +139,7 @@ export default function AdminMockups() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [productId, setProductId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false); // diálogo de destino aberto
 
   const { products, create, update } = useAdminProducts();
   const render = useMockupRender();
@@ -138,6 +148,21 @@ export default function AdminMockups() {
   const target = products.find((p) => String(p.id) === productId);
   const room = MAX_IMAGES - (mode === "existing" ? (target?.images.length ?? 0) : 0);
   const busy = create.isPending || update.isPending;
+  const cost = QUALITIES.find((q) => q.value === quality)!.cost;
+  const hasContent = picked.length > 0 || !!artFile;
+
+  // Por que o salvar está bloqueado; null = pode salvar.
+  const blocked = busy
+    ? "salvando…"
+    : !hasContent
+      ? "Suba uma arte ou marque fotos para salvar"
+      : picked.length > room
+        ? `${picked.length} fotos marcadas, cabem ${room} no produto`
+        : mode === "new" && !form.name.trim()
+          ? "Dê um nome ao produto para cadastrar"
+          : mode === "existing" && !target
+            ? "Escolha o produto que vai receber as fotos"
+            : null;
 
   const set = <K extends keyof MugSettings>(key: K, value: MugSettings[K]) =>
     setSettings((s) => ({ ...s, [key]: value }));
@@ -220,6 +245,7 @@ export default function AdminMockups() {
         fd.append("active", target.active ? "1" : "0");
         await update.mutateAsync({ id: target.id, body: fd });
         toast(`Imagens adicionadas a ${target.name}`);
+        setSaving(false);
         return;
       }
 
@@ -232,6 +258,7 @@ export default function AdminMockups() {
       // preenchido para o próximo item da coleção.
       const created = await create.mutateAsync(fd);
       toast(`Produto cadastrado como ${created.slug}`);
+      setSaving(false);
     } catch (e) {
       setError(mockupErrorMessage(e));
     }
@@ -250,14 +277,9 @@ export default function AdminMockups() {
   }
 
   return (
-    // A tela toda cabe na viewport: 4rem = o p-8 do <main> do layout admin.
-    <div className="flex h-[calc(100vh-4rem)] flex-col overflow-hidden max-lg:h-auto max-lg:overflow-visible">
-      <div className="mb-3 flex shrink-0 items-center justify-between">
-        <h1 className="text-h6">Mockups</h1>
-        <p className="text-body text-ink-40">
-          suba a arte, escolha o ângulo, fotografe e gere a foto realista
-        </p>
-      </div>
+    // Ocupa exatamente a altura do card: nada rola. As colunas só rolam como
+    // último recurso, em janela muito baixa.
+    <div className="flex min-h-0 flex-1 flex-col">
 
       {error && (
         <p className="mb-2 shrink-0 rounded-md bg-wine/10 px-4 py-2 text-body text-wine">
@@ -265,11 +287,10 @@ export default function AdminMockups() {
         </p>
       )}
 
-      {/* a linha precisa ser 1fr definido: senão ela cresce com o conteúdo e o
-          overflow-hidden do container corta em vez das colunas rolarem */}
-      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)_320px] lg:grid-rows-[minmax(0,1fr)]">
+      {/* a linha precisa ser 1fr definido: senão cresce com o conteúdo */}
+      <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[240px_minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)]">
         {/* ---- Controles ---- */}
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+        <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
           <div>
             <p className="mb-1 text-body text-ink-40">Arte</p>
             <label className="flex cursor-pointer items-center justify-center rounded-md border border-dashed border-ink-10 px-3 py-3 text-body text-ink-40 hover:bg-ink-5">
@@ -310,7 +331,15 @@ export default function AdminMockups() {
             />
           </div>
 
-          <div>
+          <details className="group rounded-md border border-ink-10 px-3 py-2">
+            <summary className="cursor-pointer list-none text-body text-ink-40 select-none">
+              <span className="inline-block transition-transform group-open:rotate-90">▸</span>{" "}
+              Medidas da caneca
+              <span className="float-right">
+                {settings.circumference} × {settings.height} cm
+              </span>
+            </summary>
+          <div className="mt-2">
             <p className="mb-1 text-body text-ink-40">
               Caneca (cm) — ⌀ {(settings.circumference / Math.PI).toFixed(1)}
             </p>
@@ -351,9 +380,11 @@ export default function AdminMockups() {
               />
             </div>
           </div>
+          </details>
 
           <Slider
             label={<><MoveHorizontalIcon />Posição</>}
+            name="Posição horizontal"
             min={-settings.circumference / 4}
             max={settings.circumference / 4}
             step={0.1}
@@ -363,6 +394,7 @@ export default function AdminMockups() {
           />
           <Slider
             label={<><MoveVerticalIcon />Posição</>}
+            name="Posição vertical"
             min={-settings.height / 2}
             max={settings.height / 2}
             step={0.1}
@@ -372,10 +404,15 @@ export default function AdminMockups() {
           />
           <Slider label="Rotação" min={-180} max={180} step={1} value={settings.rotation} onChange={(v) => set("rotation", v)} unit="°" />
 
-          <div>
-            <p className="mb-1 text-body text-ink-40">
-              Giro (°) e zoom — arraste e role o mouse na caneca
-            </p>
+          <details className="group rounded-md border border-ink-10 px-3 py-2">
+            <summary className="cursor-pointer list-none text-body text-ink-40 select-none">
+              <span className="inline-block transition-transform group-open:rotate-90">▸</span>{" "}
+              Giro e zoom
+              <span className="float-right">
+                {settings.rotateX}° · {settings.rotateY}° · {settings.zoom}%
+              </span>
+            </summary>
+            <p className="mt-2 mb-1 text-body text-ink-40">arraste e role o mouse na caneca, ou digite</p>
             <div className="flex gap-3">
               <NumberField
                 label="x"
@@ -402,7 +439,7 @@ export default function AdminMockups() {
                 onChange={(v) => set("zoom", Math.round(v))}
               />
             </div>
-          </div>
+          </details>
         </div>
 
         {/* ---- Caneca: quadrada (o capture é 1:1), dimensionada pela altura livre ---- */}
@@ -418,7 +455,7 @@ export default function AdminMockups() {
         </div>
 
         {/* ---- Prints, IA e destino ---- */}
-        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+        <div className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
           <ShotList
             label="Prints do 3D"
             items={shots}
@@ -438,11 +475,11 @@ export default function AdminMockups() {
             label={
               render.isPending
                 ? "Fotos realistas (IA) — gerando… (~20s)"
-                : "Fotos realistas (IA)"
+                : `Fotos realistas (IA) · ${cost} por foto`
             }
             items={gens}
             addIcon={<SparklesIcon />}
-            addTitle="fotorrealizar o print selecionado"
+            addTitle={`fotorrealizar o print selecionado (${cost})`}
             busy={render.isPending}
             disabled={!shots[source]}
             onAdd={photorealize}
@@ -481,14 +518,42 @@ export default function AdminMockups() {
             >
               {QUALITIES.map((q) => (
                 <option key={q.value} value={q.value}>
-                  {q.label}
+                  {q.label} ({q.cost})
                 </option>
               ))}
             </select>
           </div>
 
-          {/* ---- Destino das imagens marcadas ---- */}
-          <div className="border-t border-ink-10 pt-3">
+        </div>
+      </div>
+
+      {/* ---- Rodapé: o que vai ser salvo; o destino é escolhido no diálogo ---- */}
+      <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t pt-3">
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {hasContent
+            ? `${picked.length} ${picked.length === 1 ? "foto marcada" : "fotos marcadas"}${artFile ? " + caneca 3D" : ""}`
+            : "Suba uma arte ou marque fotos para salvar"}
+        </p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={clearAll}>
+            Limpar
+          </Button>
+          <Button onClick={() => setSaving(true)} disabled={!hasContent}>
+            Salvar como produto…
+          </Button>
+        </div>
+      </div>
+
+      <Dialog open={saving} onOpenChange={setSaving}>
+        <DialogContent className="admin sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Salvar mockup</DialogTitle>
+            <DialogDescription>
+              {picked.length} {picked.length === 1 ? "foto marcada" : "fotos marcadas"}
+              {artFile ? " + caneca 3D" : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div>
             <div className="mb-3 flex gap-2">
               {(["new", "existing"] as const).map((m) => (
                 <button
@@ -542,52 +607,26 @@ export default function AdminMockups() {
               </select>
             )}
 
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              {mode === "new" && (
-                <label className="flex items-center gap-2 text-body">
-                  <input
-                    type="checkbox"
-                    checked={form.active}
-                    onChange={(e) => setForm({ ...form, active: e.target.checked })}
-                  />
-                  ativo
-                </label>
-              )}
-              <button
-                type="button"
-                onClick={submit}
-                disabled={
-                  busy ||
-                  (!picked.length && !artFile) ||
-                  picked.length > room ||
-                  (mode === "new" ? !form.name.trim() : !target)
-                }
-                className="cursor-pointer rounded-full bg-ink px-5 py-2 text-body text-white disabled:cursor-default disabled:opacity-50"
-              >
-                {busy
-                  ? "salvando…"
-                  : mode === "new"
-                    ? "cadastrar"
-                    : "adicionar ao produto"}
-              </button>
-              <button
-                type="button"
-                onClick={clearAll}
-                className="cursor-pointer rounded-full border border-ink-10 px-5 py-2 text-body hover:bg-ink-5"
-              >
-                limpar
-              </button>
-            </div>
-            <p className="mt-2 text-body text-ink-40">
-              {picked.length > room
-                ? `${picked.length} marcadas, cabem ${room}`
-                : `${picked.length} imagem(ns) marcada(s)${
-                    artFile ? " + caneca 3D" : ""
-                  }`}
-            </p>
+            {mode === "new" && (
+              <label className="mt-3 flex items-center gap-2 text-body">
+                <input
+                  type="checkbox"
+                  checked={form.active}
+                  onChange={(e) => setForm({ ...form, active: e.target.checked })}
+                />
+                ativo
+              </label>
+            )}
           </div>
-        </div>
-      </div>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <DialogFooter className="items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">{blocked !== "salvando…" && blocked}</p>
+            <Button onClick={submit} disabled={!!blocked}>
+              {busy ? "Salvando…" : mode === "new" ? "Cadastrar produto" : "Adicionar ao produto"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -650,12 +689,15 @@ function NumberField({
 
 function Slider({
   label,
+  name,
   value,
   onChange,
   unit = "",
   ...range
 }: {
   label: ReactNode;
+  /** Nome acessível quando o label não é texto puro. */
+  name?: string;
   value: number;
   onChange: (v: number) => void;
   unit?: string;
@@ -663,22 +705,53 @@ function Slider({
   max: number;
   step: number;
 }) {
+  // Rascunho do texto: deixa digitar "-", "0," etc. sem o valor pular de volta.
+  // Só vai para a caneca quando é número dentro da faixa.
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = (text: string) => {
+    const v = Number(text.replace(",", "."));
+    if (text.trim() !== "" && Number.isFinite(v) && v >= range.min && v <= range.max) onChange(v);
+  };
+
   return (
-    <label className="block text-body text-ink-40">
-      <span className="flex justify-between">
+    <div className="text-body text-ink-40">
+      <span className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1">{label}</span>
-        <span>
-          {value}
-          {unit}
+        <span className="flex items-center gap-1">
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={name ?? (typeof label === "string" ? label : undefined)}
+            value={draft ?? String(value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              commit(e.target.value);
+            }}
+            onBlur={() => setDraft(null)} // inválido ao sair: volta ao valor atual
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              // setas: passo do slider, sem sair da faixa
+              if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                e.preventDefault();
+                const next = value + (e.key === "ArrowUp" ? range.step : -range.step);
+                const clamped = Math.min(range.max, Math.max(range.min, next));
+                onChange(Math.round(clamped * 100) / 100);
+                setDraft(null);
+              }
+            }}
+            className="w-14 rounded-md border border-ink-10 bg-bg px-1.5 py-0.5 text-right text-ink tabular-nums"
+          />
+          {unit.trim()}
         </span>
       </span>
       <input
         type="range"
         {...range}
         value={value}
+        aria-label={name ?? (typeof label === "string" ? label : undefined)}
         onChange={(e) => onChange(Number(e.target.value))}
         className="mt-1 w-full cursor-pointer accent-wine"
       />
-    </label>
+    </div>
   );
 }

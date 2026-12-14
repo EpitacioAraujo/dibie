@@ -10,8 +10,27 @@ export type CartItem = {
   qty: number;
 };
 
+/** Token do espelho no servidor (PUT /api/carts/{token}). randomUUID só existe em
+    contexto seguro; o fallback cobre http fora do localhost. */
+const uuid = (): string =>
+  globalThis.crypto?.randomUUID?.() ??
+  "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+    (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16),
+  );
+
+/** O que o servidor precisa: slug e quantidade (preço vem do banco). */
+export const cartPayload = (items: CartItem[]) =>
+  JSON.stringify(items.map(({ slug, qty }) => ({ slug, qty })));
+
 type CartState = {
   items: CartItem[];
+  token: string;
+  /** cartPayload da última versão que o servidor recebeu com este token. */
+  synced: string;
+  markSynced: (payload: string) => void;
+  /** Depois do pedido: o carrinho atual fica ligado a ele e as próximas
+      alterações abrem outro espelho. Os itens que sobraram contam como já enviados. */
+  rotate: () => void;
   add: (p: Product, qty: number) => void;
   inc: (slug: string) => void;
   dec: (slug: string) => void;
@@ -22,6 +41,10 @@ export const useCart = create<CartState>()(
   persist(
     (set) => ({
       items: [],
+      token: uuid(),
+      synced: "[]",
+      markSynced: (synced) => set({ synced }),
+      rotate: () => set((s) => ({ token: uuid(), synced: cartPayload(s.items) })),
       add: (p, qty) =>
         set((s) => {
           const found = s.items.find((i) => i.slug === p.slug);

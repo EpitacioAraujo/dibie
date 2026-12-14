@@ -12,8 +12,8 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable(['name', 'email', 'password', 'phone', 'auth0_id'])]
+#[Hidden(['password', 'remember_token', 'auth0_id'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */

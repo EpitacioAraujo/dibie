@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Privileges;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,8 @@ class UserController extends Controller
             'permissions' => ['array'],
             'permissions.*' => ['string', 'exists:permissions,name'],
         ]);
+
+        Privileges::assertCanGrant($request->user(), $data['permissions'] ?? [], $data['roles'] ?? []);
 
         $user = User::create([
             'name' => $data['name'],
@@ -56,6 +59,21 @@ class UserController extends Controller
             'permissions.*' => ['string', 'exists:permissions,name'],
         ]);
 
+        $actor = $request->user();
+        Privileges::assertCanManage($actor, $user);
+        Privileges::assertCanGrant($actor, $data['permissions'] ?? [], $data['roles'] ?? []);
+
+        // O front sempre reenvia papéis e permissões: barra só se mudarem.
+        if ($actor->is($user)) {
+            $same = fn (array $a, $b) => collect($a)->sort()->values()->all() === collect($b)->sort()->values()->all();
+            abort_if(
+                (array_key_exists('roles', $data) && ! $same($data['roles'], $user->getRoleNames()))
+                || (array_key_exists('permissions', $data) && ! $same($data['permissions'], $user->getDirectPermissions()->pluck('name'))),
+                403,
+                'Você não pode alterar os próprios papéis ou permissões.',
+            );
+        }
+
         $user->fill([
             'name' => $data['name'] ?? $user->name,
             'email' => $data['email'] ?? $user->email,
@@ -75,8 +93,11 @@ class UserController extends Controller
         return $this->format($user);
     }
 
-    public function destroy(User $user)
+    public function destroy(Request $request, User $user)
     {
+        abort_if($request->user()->is($user), 403, 'Você não pode excluir a própria conta.');
+        Privileges::assertCanManage($request->user(), $user);
+
         $user->delete();
 
         return response()->noContent();

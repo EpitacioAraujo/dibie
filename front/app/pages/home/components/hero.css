@@ -4,16 +4,19 @@
 
 .hero {
   position: relative;
-  height: calc(100vh - 88px); /* fallback */
-  height: calc(100svh - 88px);
+  /* header de 64px no celular, 88px a partir de 768 */
+  height: calc(100vh - 64px); /* fallback */
+  height: calc(100svh - 64px);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 0 24px 24px;
+  padding: 0 16px 16px;
 }
 @media (min-width: 768px) {
   .hero {
+    height: calc(100vh - 88px);
+    height: calc(100svh - 88px);
     padding: 0 48px 24px;
   }
 }
@@ -137,83 +140,161 @@
   object-fit: cover;
 }
 
+/* mobile: escurece a base (onde a legenda está); desktop: a lateral direita */
 .hero-shade {
   position: absolute;
   inset: 0;
-  /* mobile: escurece o topo (onde a legenda está); desktop: a lateral direita */
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6), transparent 45%);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), transparent 60%);
   opacity: 0;
   transition: opacity 0.8s var(--ease-milo);
   pointer-events: none;
 }
 @media (min-width: 768px) {
   .hero-shade {
-    background: linear-gradient(to left, rgba(0, 0, 0, 0.65), transparent 60%);
+    background: linear-gradient(to right, transparent 38%, rgba(0, 0, 0, 0.65));
   }
 }
-.hero-shade.on {
-  opacity: 1;
-}
-
-.hero-caption {
-  position: absolute;
-  right: 24px;
-  top: 55%;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  color: #fff;
-  text-align: right;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.8s var(--ease-milo) 0.3s, visibility 0s 0.3s;
-}
-/* no celular as canecas ficam na metade de baixo do slide vertical: a legenda
-   sobe pro topo em vez de cair em cima delas */
-@media (max-width: 767px) {
-  .hero-caption {
-    top: 32px;
-    transform: none;
-    align-items: flex-start;
-  }
-}
-@media (min-width: 768px) {
-  .hero-caption {
-    right: 48px;
-  }
-}
-.hero-caption.on {
+.hero-shade.on,
+.hero-caption.on,
+.hero-nav.on {
   opacity: 1;
   visibility: visible;
 }
 
+.hero-caption,
+.hero-nav {
+  position: absolute;
+  color: #fff;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.8s var(--ease-milo) 0.3s, visibility 0s 0.3s;
+}
+
+/* legenda: base no celular, coluna de 440px à direita no desktop */
+.hero-caption {
+  left: 20px;
+  right: 20px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+}
+@media (min-width: 768px) {
+  .hero-caption {
+    left: auto;
+    right: 64px;
+    top: 50%;
+    bottom: auto;
+    width: min(440px, 45%);
+    transform: translateY(-50%);
+  }
+}
+
 .hero-caption-slides {
-  position: relative;
   display: grid;
+  width: 100%;
 }
 .hero-caption-slides .caption {
   grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 9.28px;
   opacity: 0;
   transition: opacity 0.9s var(--ease-milo);
 }
 .hero-caption-slides .caption.active {
   opacity: 1;
 }
-.hero-caption-slides .caption p {
+.hero-caption-slides p {
   margin: 0;
+}
+.hero-title {
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.07em;
   /* "\n" no título do slide vira quebra de linha (fallback e admin) */
   white-space: pre-line;
 }
-.hero-caption-slides .caption .text-body {
-  margin-top: 8px;
-  /* mais opaco que o --color-white-60: em slide claro o subtítulo sumia */
+.hero-sub {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   color: rgba(255, 255, 255, 0.85);
+}
+@media (min-width: 1024px) {
+  .hero-title {
+    font-size: 3rem;
+    line-height: 1.1;
+  }
+  .hero-sub {
+    font-size: 1rem;
+    line-height: 1.4;
+    letter-spacing: -0.05em;
+  }
+}
+
+.hero-cta {
+  padding: 13px 22px;
+  border-radius: 9999px;
+  background: #fff;
+  color: var(--color-violet);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+  transition: opacity 0.15s;
+}
+.hero-cta:hover {
+  opacity: 0.85;
+}
+@media (min-width: 768px) {
+  .hero-cta {
+    padding: 14px 27.84px;
+  }
+}
+
+/* setas + pontos: no celular só os pontos, na linha do CTA */
+.hero-nav {
+  right: 20px;
+  bottom: 24px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 18.56px;
+}
+@media (min-width: 768px) {
+  .hero-nav {
+    right: auto;
+    left: 37.12px;
+    bottom: 32px;
+  }
+}
+.hero-arrow {
+  display: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.hero-arrow:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+@media (min-width: 768px) {
+  .hero-arrow {
+    display: block;
+  }
 }
 
 .hero-dots {
   display: flex;
-  flex-direction: column;
   gap: 8px;
 }
 .hero-dots .dot {
@@ -228,4 +309,11 @@
 }
 .hero-dots .dot.active {
   background: #fff;
+}
+
+.hero-cta:focus-visible,
+.hero-arrow:focus-visible,
+.hero-dots .dot:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }

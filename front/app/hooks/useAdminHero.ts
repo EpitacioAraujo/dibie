@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../src/clients/laravel/config/client";
 
 /** Faixas da hero: o carrossel central e as quatro fileiras do mosaico. */
-export const HERO_LANES = ["slide", "top", "midLeft", "midRight", "bottom"] as const;
+export const HERO_LANES = ["slide", "top", "midLeft", "midRight", "bottom", "before", "after"] as const;
 export type HeroLane = (typeof HERO_LANES)[number];
 
 export type HeroItem = {

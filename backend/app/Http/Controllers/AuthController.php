@@ -4,35 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Permission;
 
+/** Um login só (Auth0) para equipe e clientes: quem não tem permissão é cliente. */
 class AuthController extends Controller
 {
-    public function login(Request $request)
-    {
-        $data = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-        ]);
-
-        $user = User::where('email', $data['email'])->first();
-
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['Credenciais inválidas.'],
-            ]);
-        }
-
-        $token = $user->createToken('admin')->plainTextToken;
-
-        return response()->json([
-            'token' => $token,
-            'user' => $user->only('id', 'name', 'email'),
-            'permissions' => $user->getAllPermissions()->pluck('name'),
-        ]);
-    }
-
     public function logout(Request $request)
     {
         $request->user()->currentAccessToken()->delete();
@@ -42,11 +18,24 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        $user = $request->user();
+        return response()->json(self::profile($request->user()));
+    }
 
-        return response()->json([
-            'user' => $user->only('id', 'name', 'email'),
-            'permissions' => $user->getAllPermissions()->pluck('name'),
-        ]);
+    /** Token novo + perfil. Mesmo formato do /auth/me. */
+    public static function session(User $user): array
+    {
+        return ['token' => $user->createToken('web')->plainTextToken] + self::profile($user);
+    }
+
+    private static function profile(User $user): array
+    {
+        return [
+            'user' => $user->only('id', 'name', 'email', 'phone'),
+            // Super Admin libera tudo pelo Gate::before, sem permissões ligadas ao papel:
+            // o front decide menus e acesso pela lista, então manda o catálogo inteiro
+            'permissions' => $user->hasRole('Super Admin')
+                ? Permission::pluck('name')
+                : $user->getAllPermissions()->pluck('name'),
+        ];
     }
 }

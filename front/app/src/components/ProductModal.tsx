@@ -129,7 +129,7 @@ export function ProductModal() {
                   add(product, qty);
                   openDrawer();
                 }}
-                className="flex-1 cursor-pointer rounded-full bg-ink px-4 py-3 text-body text-white transition-opacity hover:opacity-85"
+                className="flex-1 cursor-pointer rounded-full bg-violet px-4 py-3 text-body text-white transition-opacity hover:opacity-85"
               >
                 Adicionar ao carrinho
               </button>

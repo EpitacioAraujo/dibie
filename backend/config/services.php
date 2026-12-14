@@ -14,6 +14,22 @@ return [
     |
     */
 
+    // Login (Universal Login). No app "Regular Web Application" do Auth0, cadastrar
+    // o redirect abaixo em Allowed Callback URLs.
+    'auth0' => [
+        'domain' => env('AUTH0_DOMAIN'),
+        'client_id' => env('AUTH0_CLIENT_ID'),
+        'client_secret' => env('AUTH0_CLIENT_SECRET'),
+        'redirect' => env('AUTH0_REDIRECT_URI', env('APP_URL').'/api/auth/auth0/callback'),
+    ],
+
+    // Checkout integrado (infinitepay.io/checkout-documentacao). handle = InfiniteTag sem o $.
+    'infinitepay' => [
+        'handle' => env('INFINITEPAY_HANDLE'),
+        'api_key' => env('INFINITEPAY_API_KEY'),
+        'base_url' => env('INFINITEPAY_BASE_URL', 'https://api.checkout.infinitepay.io'),
+    ],
+
     'replicate' => [
         'token' => env('REPLICATE_API_TOKEN'),
     ],

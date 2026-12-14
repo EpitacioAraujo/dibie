@@ -1,12 +1,16 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 
 /* ---- Design tokens dibiê (portados 1:1 da v3) ---- */
 @theme {
   --color-bg: #f5f3ef;
   --color-ink: #1c1c1c;
   --color-wine: #7a3b4e;
-  /* roxo do pássaro da logo */
-  --color-roxo: #6721a3;
+  /* roxo da logo: cor de tudo que é clicável */
+  --color-violet: #6721a3;
   --color-ink-40: rgba(28, 28, 28, 0.4);
   --color-ink-10: rgba(28, 28, 28, 0.1);
   --color-ink-5: rgba(28, 28, 28, 0.05);
@@ -62,6 +66,25 @@
   }
 }
 
+/* Barra de promoção: a faixa tem a lista duas vezes e anda metade da largura,
+   então o fim encaixa no começo sem salto. */
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee {
+  animation: marquee var(--marquee-duration, 30s) linear infinite;
+}
+.marquee:hover {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee {
+    animation: none;
+  }
+}
+
 /* ---- Escala tipográfica (valores exatos do template Milo, por breakpoint) ---- */
 @layer components {
   .text-h2,
@@ -91,5 +114,94 @@
     .text-h6 {
       font-size: 1.125rem;
     }
+  }
+}
+
+/* ---- shadcn/ui (admin) ----
+   Só variáveis e utilitários com nomes novos (bg-background, border-border…):
+   o site não usa nenhum deles. O reset de borda fica preso ao .admin para não
+   mudar a cor padrão de borda do site. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-heading: var(--font-sans);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* paleta dibiê: fundo creme, tinta quase preta, roxo da logo no foco */
+:root {
+  --background: #f5f3ef;
+  --foreground: #1c1c1c;
+  --card: #ffffff;
+  --card-foreground: #1c1c1c;
+  --popover: #ffffff;
+  --popover-foreground: #1c1c1c;
+  --primary: #1c1c1c;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(28, 28, 28, 0.05);
+  --secondary-foreground: #1c1c1c;
+  --muted: rgba(28, 28, 28, 0.05);
+  --muted-foreground: rgba(28, 28, 28, 0.55);
+  --accent: rgba(28, 28, 28, 0.06);
+  --accent-foreground: #1c1c1c;
+  --destructive: #b42318;
+  --border: rgba(28, 28, 28, 0.1);
+  --input: rgba(28, 28, 28, 0.15);
+  --ring: #6721a3;
+  --chart-1: #6721a3;
+  --chart-2: #7a3b4e;
+  --chart-3: #1c1c1c;
+  --chart-4: #a87fcb;
+  --chart-5: #c79aa8;
+  --radius: 0.625rem;
+  --sidebar: #ece9e3;
+  --sidebar-foreground: #1c1c1c;
+  --sidebar-primary: #1c1c1c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(28, 28, 28, 0.07);
+  --sidebar-accent-foreground: #1c1c1c;
+  --sidebar-border: rgba(28, 28, 28, 0.1);
+  --sidebar-ring: #6721a3;
+}
+
+@layer base {
+  .admin,
+  .admin * {
+    @apply border-border outline-ring/50;
   }
 }

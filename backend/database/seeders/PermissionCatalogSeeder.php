@@ -15,6 +15,7 @@ class PermissionCatalogSeeder extends Seeder
         'users.view', 'users.create', 'users.update', 'users.delete',
         'roles.view', 'roles.manage',
         'permissions.view',
+        'site.manage',
     ];
 
     public function run(): void

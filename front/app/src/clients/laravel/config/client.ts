@@ -5,6 +5,12 @@ export function setApiToken(t: string | null) {
   authToken = t;
 }
 
+/** Chamado quando a API recusa o token (expirou, foi revogado, usuário apagado). */
+let onUnauthorized: (() => void) | null = null;
+export function setOnUnauthorized(fn: () => void) {
+  onUnauthorized = fn;
+}
+
 export class ApiError extends Error {
   status: number;
   data: unknown;
@@ -33,6 +39,7 @@ export async function apiFetch<T = unknown>(
   const data = res.headers.get("content-type")?.includes("json")
     ? await res.json()
     : await res.text();
+  if (res.status === 401 && authToken) onUnauthorized?.();
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
 }

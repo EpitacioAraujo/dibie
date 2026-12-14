@@ -34,7 +34,7 @@ class ProductController extends Controller
             ->orderBy('id');
 
         return $request->filled('per_page')
-            ? $query->paginate(min((int) $request->input('per_page'), 100))
+            ? $query->paginate(max(1, min((int) $request->input('per_page'), 100)))
             : $query->get();
     }
 

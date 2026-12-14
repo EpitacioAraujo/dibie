@@ -37,32 +37,32 @@ const toProduct = (r: ApiProduct): Product => ({
 
 /* Produtos buscados da API em runtime (o site é SSG; o grid hidrata e busca). */
 
-/** Os destaques da home, já filtrados e ordenados pelo backend. */
-export function useFeaturedProducts() {
-  const { data, isError } = useQuery({
-    queryKey: ["products", "featured"],
-    queryFn: () =>
-      apiFetch<Page>("/api/products?featured=1&per_page=5").then((p) =>
-        p.data.map(toProduct),
-      ),
-  });
-
-  return { products: data ?? null, error: isError };
-}
-
 /**
  * Catálogo com busca e filtro de categoria. As páginas do backend se acumulam
  * numa lista só: o catálogo cresce no "quero ver mais", nunca troca de página.
  */
-export function useProductSearch({ q, cat }: { q: string; cat: string }) {
+export function useProductSearch({
+  q,
+  cat,
+  sort = "",
+  perPage,
+}: {
+  q: string;
+  cat: string;
+  /** "" = novidades (destaques primeiro), "menor" / "maior" = preço */
+  sort?: string;
+  perPage?: number;
+}) {
   const { data, isError, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
-      queryKey: ["products", "search", q, cat],
+      queryKey: ["products", "search", q, cat, sort, perPage],
       initialPageParam: 1,
       queryFn: ({ pageParam }) => {
         const params = new URLSearchParams({ page: String(pageParam) });
         if (q) params.set("q", q);
         if (cat) params.set("cat", cat);
+        if (sort) params.set("sort", sort);
+        if (perPage) params.set("per_page", String(perPage));
         return apiFetch<Page>(`/api/products?${params}`);
       },
       getNextPageParam: (last) =>

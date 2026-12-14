@@ -1,6 +1,7 @@
 # Dados dos containers (bind mounts do docker-compose)
 pgdata/
 storage/
+backups/
 
 # Configuração local/produção com segredos (env_file do compose)
 backend.env

@@ -1,23 +1,20 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { apiFetch, setApiToken } from "../src/clients/laravel/config/client";
+import { apiFetch, setApiToken, setOnUnauthorized } from "../src/clients/laravel/config/client";
 
-export type AuthUser = { id: number; name: string; email: string };
+export type AuthUser = { id: number; name: string; email: string; phone: string | null };
 
 type AuthState = {
   token: string | null;
   user: AuthUser | null;
   permissions: string[];
-  login: (email: string, password: string) => Promise<void>;
+  /** Token que voltou do Auth0 (via backend): guarda e busca o perfil. */
+  loginWithToken: (token: string) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (p: string) => boolean;
 };
 
-type LoginResponse = {
-  token: string;
-  user: AuthUser;
-  permissions: string[];
-};
+type Profile = { user: AuthUser; permissions: string[] };
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -25,13 +22,15 @@ export const useAuthStore = create<AuthState>()(
       token: null,
       user: null,
       permissions: [],
-      login: async (email, password) => {
-        const res = await apiFetch<LoginResponse>("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ email, password }),
-        });
-        setApiToken(res.token);
-        set({ token: res.token, user: res.user, permissions: res.permissions });
+      loginWithToken: async (token) => {
+        setApiToken(token);
+        try {
+          const res = await apiFetch<Profile>("/api/auth/me");
+          set({ token, user: res.user, permissions: res.permissions });
+        } catch (e) {
+          setApiToken(null);
+          throw e;
+        }
       },
       logout: async () => {
         try {
@@ -54,3 +53,9 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+// token recusado pela API: a sessão local é mentira, limpa para a tela pedir login de novo
+setOnUnauthorized(() => {
+  setApiToken(null);
+  useAuthStore.setState({ token: null, user: null, permissions: [] });
+});

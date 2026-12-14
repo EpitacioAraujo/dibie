@@ -50,7 +50,8 @@ return [
     |
     */
 
-    'expiration' => null,
+    // token de login vale 30 dias (minutos); vazio no .env = não expira
+    'expiration' => env('SANCTUM_EXPIRATION', 60 * 24 * 30) ?: null,
 
     /*
     |--------------------------------------------------------------------------

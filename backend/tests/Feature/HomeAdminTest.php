@@ -63,6 +63,23 @@ class HomeAdminTest extends TestCase
         $this->assertSame(0, HeroItem::find($primeiro)->position);
     }
 
+    public function test_antes_e_depois_guardam_uma_imagem_cada(): void
+    {
+        Storage::fake('public');
+        $this->actingAsAdmin();
+
+        $primeira = $this->upload('before');
+        $path = HeroItem::find($primeira)->path;
+        $segunda = $this->upload('before');
+        $this->upload('after');
+
+        // a nova substitui a anterior, inclusive o arquivo
+        $this->assertNull(HeroItem::find($primeira));
+        Storage::disk('public')->assertMissing($path);
+        $this->assertSame([$segunda], HeroItem::where('lane', 'before')->pluck('id')->all());
+        $this->assertSame(1, HeroItem::where('lane', 'after')->count());
+    }
+
     public function test_destaques_definem_quais_produtos_a_home_lista_e_em_que_ordem(): void
     {
         $this->actingAsAdmin();

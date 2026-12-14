@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../src/clients/laravel/config/client";
 
-export type HeroLane = "slide" | "top" | "midLeft" | "midRight" | "bottom";
+export type HeroLane = "slide" | "top" | "midLeft" | "midRight" | "bottom" | "before" | "after";
 
 export type HeroApiItem = {
   id: number;

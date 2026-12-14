@@ -4,12 +4,29 @@ namespace Tests\Feature;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class OrderTotalTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** Dados de entrega que o checkout manda junto com os itens. */
+    public const CHECKOUT = [
+        'customer_name' => 'Maria',
+        'phone' => '5585999998888',
+        'address' => [
+            'cep' => '60000000', 'street' => 'Rua A', 'number' => '10', 'complement' => null,
+            'neighborhood' => 'Centro', 'city' => 'Fortaleza', 'state' => 'CE',
+        ],
+    ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->actingAs(User::factory()->create(), 'sanctum');
+    }
 
     private function product(array $extra = []): Product
     {
@@ -27,7 +44,7 @@ class OrderTotalTest extends TestCase
     {
         $p = $this->product();
 
-        $code = $this->postJson('/api/orders', [
+        $code = $this->postJson('/api/orders', self::CHECKOUT + [
             'items' => [['slug' => $p->slug, 'qty' => 3]],
         ])->assertCreated()->json('code');
 
@@ -42,7 +59,7 @@ class OrderTotalTest extends TestCase
         $a = $this->product(['price_cents' => 4590]);
         $b = $this->product(['price_cents' => 1099]);
 
-        $code = $this->postJson('/api/orders', [
+        $code = $this->postJson('/api/orders', self::CHECKOUT + [
             'items' => [
                 ['slug' => $a->slug, 'qty' => 2],
                 ['slug' => $b->slug, 'qty' => 3],
@@ -58,7 +75,7 @@ class OrderTotalTest extends TestCase
     {
         $p = $this->product();
 
-        $this->postJson('/api/orders', [
+        $this->postJson('/api/orders', self::CHECKOUT + [
             'items' => [['slug' => $p->slug, 'qty' => 1, 'price_cents' => 1]],
             'total_cents' => 1,
         ])->assertStatus(422);
@@ -70,7 +87,7 @@ class OrderTotalTest extends TestCase
     {
         $p = $this->product();
 
-        $code = $this->postJson('/api/orders', [
+        $code = $this->postJson('/api/orders', self::CHECKOUT + [
             'items' => [
                 ['slug' => $p->slug, 'qty' => 1],
                 ['slug' => 'nao-existe', 'qty' => 9],
@@ -85,8 +102,23 @@ class OrderTotalTest extends TestCase
 
     public function test_pedido_so_com_slug_invalido_falha(): void
     {
-        $this->postJson('/api/orders', [
+        $this->postJson('/api/orders', self::CHECKOUT + [
             'items' => [['slug' => 'nao-existe', 'qty' => 1]],
         ])->assertStatus(422);
+    }
+
+    public function test_produto_inativo_nao_entra_no_pedido(): void
+    {
+        $ativo = $this->product();
+        $inativo = $this->product(['active' => false, 'price_cents' => 1]);
+
+        $code = $this->postJson('/api/orders', self::CHECKOUT + [
+            'items' => [['slug' => $ativo->slug, 'qty' => 1], ['slug' => $inativo->slug, 'qty' => 1]],
+        ])->assertCreated()->json('code');
+        $this->assertSame(4590, Order::where('code', $code)->value('total_cents'));
+
+        $this->postJson('/api/orders', self::CHECKOUT + [
+            'items' => [['slug' => $inativo->slug, 'qty' => 1]],
+        ])->assertUnprocessable();
     }
 }

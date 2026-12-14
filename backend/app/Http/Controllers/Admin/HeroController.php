@@ -26,6 +26,13 @@ class HeroController extends Controller
             'alt' => ['nullable', 'string', 'max:255'],
         ]);
 
+        if (in_array($data['lane'], HeroItem::SINGLE, true)) {
+            HeroItem::where('lane', $data['lane'])->get()->each(function (HeroItem $old) {
+                Storage::disk('public')->delete($old->path);
+                $old->delete();
+            });
+        }
+
         $item = HeroItem::create([
             'lane' => $data['lane'],
             'position' => HeroItem::where('lane', $data['lane'])->count(),
