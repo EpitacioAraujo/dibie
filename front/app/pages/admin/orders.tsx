@@ -176,7 +176,7 @@ function OrderDetail({
           value={order.status}
           disabled={!can}
           onChange={(e) => onStatus(e.target.value)}
-          className="h-9 rounded-md border bg-background px-3 text-sm"
+          className="h-9 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
         >
           {ORDER_STATUSES.map((s) => (
             <option key={s}>{s}</option>
@@ -184,9 +184,12 @@ function OrderDetail({
         </select>
       </div>
 
-      <Separator />
+      {/* pedido antigo (antes do checkout) pode não ter nada disso: sem bloco vazio */}
+      {(order.customer_name || order.user || order.phone || order.address || order.notes) && (
+        <>
+          <Separator />
 
-      <section className="flex flex-col gap-1 text-sm">
+          <section className="flex min-w-0 flex-col gap-1 break-words text-sm">
         <p className="font-medium">{order.customer_name ?? order.user?.name}</p>
         {order.user?.email && <p className="text-muted-foreground">{order.user.email}</p>}
         {order.phone && (
@@ -202,14 +205,16 @@ function OrderDetail({
         )}
         <p className="text-muted-foreground">{formatAddress(order.address)}</p>
         {order.notes && <p className="mt-2 whitespace-pre-line rounded-md bg-muted p-3">{order.notes}</p>}
-      </section>
+          </section>
+        </>
+      )}
 
       <Separator />
 
       <section className="flex flex-col gap-2 text-sm">
         {order.items.map((i) => (
           <div key={i.id} className="flex justify-between gap-3">
-            <span>
+            <span className="min-w-0 break-words">
               {i.qty}x {i.name}
             </span>
             <span className="tabular-nums">{formatCents(i.price_cents * i.qty)}</span>
@@ -234,15 +239,16 @@ function OrderDetail({
       {editable && (
         <section className="flex flex-col gap-2 rounded-lg border p-4">
           <Label htmlFor="shipping">Frete combinado</Label>
-          <div className="flex gap-2">
+          {/* min-w-0 + wrap: em painel estreito o botão desce em vez de vazar */}
+          <div className="flex flex-wrap gap-2">
             <CurrencyInput
               id="shipping"
               value={shipping}
               onChange={setShipping}
               placeholder="R$ 0,00 (grátis)"
-              className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
+              className="h-9 min-w-0 flex-1 basis-36 rounded-md border bg-background px-3 text-sm"
             />
-            <Button disabled={shippingBusy} onClick={() => onShipping(shipping, free === "" ? null : Number(free))}>
+            <Button className="h-9 shrink-0" disabled={shippingBusy} onClick={() => onShipping(shipping, free === "" ? null : Number(free))}>
               {shippingBusy ? "Gerando…" : order.checkout_url ? "Gerar novo link" : "Gerar link de pagamento"}
             </Button>
           </div>
@@ -253,7 +259,7 @@ function OrderDetail({
             id="free-installments"
             value={free}
             onChange={(e) => setFree(e.target.value)}
-            className="h-9 rounded-md border bg-background px-3 text-sm"
+            className="h-9 w-full min-w-0 rounded-md border bg-background px-3 text-sm"
           >
             <option value="">Padrão da conta InfinitePay</option>
             <option value="0">Juros por conta do cliente</option>
