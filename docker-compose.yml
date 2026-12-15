@@ -1,5 +1,8 @@
+name: dibie
+
 # Stack única: db + API (Laravel) + site (React/nginx) + túnel Cloudflare.
-# Dev: `docker compose up` usa os defaults (localhost, volumes nomeados, sem túnel).
+# Dev: `docker compose up` usa os defaults (volumes nomeados, sem túnel).
+# Nenhum serviço publica porta no host: acesso via DNS interno (backend:8000, front:80).
 # Prod: valores vêm do .env na raiz ops + backend.env/cloudflared.env.
 #   CODE_DIR=./code  COMPOSE_PROFILES=prod   (pgdata/ e storage/ são bind mounts)
 services:
@@ -61,10 +64,7 @@ services:
     working_dir: /var/www
     volumes:
       - ./storage:/var/www/storage/app/public
-    # só no loopback: o Docker fura o ufw, e em 0.0.0.0 a API ficaria aberta no IP
-    # da VPS, sem Cloudflare e com X-Forwarded-For forjável. O cloudflared usa a rede interna.
-    ports:
-      - "127.0.0.1:${API_PORT:-8000}:8000"
+    # sem porta no host: o cloudflared acessa pela rede interna (http://backend:8000).
 
   front:
     # config do bundle vem do front/.env (build-time), não daqui
@@ -73,8 +73,6 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
-    ports:
-      - "127.0.0.1:${WEB_PORT:-3000}:80"
 
   # Só sobe em prod (COMPOSE_PROFILES=prod). Token em cloudflared.env.
   cloudflared:
